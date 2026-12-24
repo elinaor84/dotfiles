@@ -482,7 +482,12 @@ func (p *Pane) goTo(place Place) {
 		}
 	}
 	if place.Session != p.session {
-		p.ask("session.select", args{"session_id": place.Session})
+		where := args{"session_id": place.Session}
+		if place.Block != "" {
+			// Without it, Rex may open the tab it last showed there.
+			where["window_id"] = place.Window
+		}
+		p.ask("session.select", where)
 	} else if place.Block == "" {
 		p.focus(p.from)
 	} else if place.Window != p.Window && p.app() != "" {
