@@ -11,7 +11,7 @@ let usage = """
     s  another device         q  quit
 
   --fps   says on quitting how many pictures a second there were
-  --list  prints the connected devices: serial, tab, name
+  --list  prints the connected devices: serial, tab, name, tab, and "open" if a mirror shows it
   """
 
 /// Everything here runs on the main queue. Only a Connection has a thread of its own.
@@ -52,6 +52,7 @@ final class App {
   }
 
   func quit(showingRate: Bool = false) -> Never {
+    Mirrors.forget()
     // A closed pane never reads what is still on its way there, and everything below would wait for it.
     DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
       tcflush(STDOUT_FILENO, TCOFLUSH)
@@ -99,6 +100,7 @@ final class App {
     wanted = device.serial
     picture = nil
     painter.caption = device.caption
+    Mirrors.note(device.serial)
     say("Connecting to \(device.caption)…")
     let new = Connection(device)
     new.onPicture = { [self] in showNewest() }
@@ -274,7 +276,8 @@ var arguments = CommandLine.arguments.dropFirst()
 let showsRate = arguments.contains("--fps")
 arguments.removeAll { $0 == "--fps" }
 if arguments == ["--list"] {
-  for device in Device.connected() { print("\(device.serial)\t\(device.name)") }
+  let open = Mirrors.serials()
+  for device in Device.connected() { print("\(device.serial)\t\(device.name)\t\(open.contains(device.serial) ? "open" : "")") }
   exit(0)
 }
 guard arguments.count < 2, arguments.first?.hasPrefix("-") != true, isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else {

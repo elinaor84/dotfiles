@@ -23,5 +23,6 @@ fi
 # scrcpy's server talks only to a client that names the server's own version.
 SCRCPY_VERSION="$(scrcpy --version | sed -n '1s/^scrcpy \([^ ]*\).*/\1/p')"
 : "${SCRCPY_SERVER_PATH:=$(dirname "$(command -v scrcpy)")/../share/scrcpy/scrcpy-server}"
-export PATH SCRCPY_VERSION SCRCPY_SERVER_PATH
+DROIDSTREAM_MIRRORS="$cache/mirrors"
+export PATH SCRCPY_VERSION SCRCPY_SERVER_PATH DROIDSTREAM_MIRRORS
 exec "$program" "$@"

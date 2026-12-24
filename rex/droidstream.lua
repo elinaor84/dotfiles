@@ -1,5 +1,5 @@
 -- Puts the screen of an Android device next to the pane you are in, or takes it away again.
--- With several devices connected it asks which one.
+-- With several devices to choose from it asks which one. Those that another tab shows only count if there is no other.
 
 local M = {}
 
@@ -30,11 +30,11 @@ end
 local function devices()
   local listing = check(rex.exec({ program, "--list" }, { timeout = 120 }))
   check(listing.ok, listing.stderr)
-  local items = {}
-  for serial, title in listing.stdout:gmatch("([^\t\n]+)\t([^\n]*)") do
-    table.insert(items, { id = serial, title = title, subtitle = serial })
+  local free, open = {}, {}
+  for serial, title, state in listing.stdout:gmatch("([^\t\n]+)\t([^\t\n]*)\t([^\n]*)") do
+    table.insert(state == "open" and open or free, { id = serial, title = title, subtitle = serial })
   end
-  return items
+  return #free > 0 and free or open
 end
 
 -- What the pane keeps of its width when a 20:9 phone of the same height stands next to it.

@@ -34,7 +34,7 @@ To switch spaces it needs Remote Control: Rex > Settings > General.
 
 ## droidstream (⌃⌘I)
 
-It asks which device if there are several, and shows its name above the picture, with the port if it is an emulator. The first start compiles it, which takes a moment.
+It asks which device if there are several, leaving out the ones you already see in another tab (`s` lists them all), and shows its name above the picture, with the port if it is an emulator. The first start compiles it, which takes a moment.
 
 | | |
 |---|---|
