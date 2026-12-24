@@ -20,7 +20,7 @@ git clone https://github.com/elinaor84/dotfiles.git ~/rex-setup
 
 It links files to that folder, so keep it where it is. If you have a `~/.config/rex/init.lua` already, it stays, and the installer prints the lines to add. If Rex is open, run Reload Config from its command palette afterwards.
 
-`look.sh` is optional: tabs on top, no titles above the panes, less space, no animations.
+`look.sh` is optional: tabs on top, no titles above the panes, less space, no animations, no outline around the active pane.
 
 Paddock is installed on its own: see [its README](paddock).
 
