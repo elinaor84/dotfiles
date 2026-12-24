@@ -10,7 +10,7 @@ import (
 )
 
 const viewJSON = `{"session_id":"s1","label":"~Store","active_window_id":"w2","windows":[
- {"window_id":"w1","label":"Cleanup","focused_block_id":"b1","layers":[{"layout":{"rect":[0,0,1,1],"block_id":"b1"},"blocks":[{"block_id":"b1","creator_name":"com.superlogical.terminal"}]}]},
+ {"window_id":"w1","label":"Cleanup","focused_block_id":"b1","layers":[{"layout":{"rect":[0,0,1,1],"block_id":"b1"},"blocks":[{"block_id":"b1","creator_name":"com.superlogical.terminal"},{"block_id":"m1","label":"droidstream","creator_name":"com.superlogical.terminal"}]}]},
  {"window_id":"w2","label":"Window 3bc0e834","focused_block_id":"b2","layers":[{"layout":{"rect":[0,0,1,1],"split":{"split_id":"x","ratio":0.2,
    "before":{"rect":[0,0,0.2,1],"block_id":"bar"},"after":{"rect":[0.2,0,0.8,1],"block_id":"b2"}}},
    "blocks":[{"block_id":"bar","label":"sidebar"},{"block_id":"b2","creator_name":"com.superlogical.terminal"}]}]}]}`
@@ -27,6 +27,7 @@ func model(t *testing.T) Model {
 		Views: map[string]View{"s1": view, "s2": other},
 		Programs: map[string]Program{
 			"b1": {Name: "codex", State: Done, Updated: "1"}, "b2": {Name: "claude", Title: "Fix the checkout", State: Done, Updated: "2"}, "b3": {Name: "claude", State: Blocked},
+			"m1": {Name: "droidstream", Title: "Pixel_9:5554"},
 		},
 		Window: "w2",
 		Seen:   func(string, Program) bool { return false },
@@ -46,7 +47,7 @@ func TestLooksLikeTheDesign(t *testing.T) {
 		got = append(got, text(line))
 	}
 	all := strings.Join(got, "\n")
-	for _, want := range []string{" spaces\n\n ✓ ~Store                     pin\n ● ~Backup                 pinned\n", " new                     android\n ───", " agents                   grouped\n\n ✓ ~Store · Cleanup\n   codex\n ○ ~Store · Fix the checkout\n   claude\n ● ~Backup · "} {
+	for _, want := range []string{" spaces\n\n ✓ ~Store                     pin\n ● ~Backup                 pinned\n", " new                     android\n ───", " agents                   grouped\n\n ✓ ~Store · Cleanup\n   codex  Pixel_9:5554\n ○ ~Store · Fix the checkout\n   claude\n ● ~Backup · "} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q in\n%s", want, all)
 		}

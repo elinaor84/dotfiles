@@ -28,6 +28,8 @@ type Agent struct {
 	Place
 	Space, Tab, Name string
 	State            State
+	// Device is the Android device that a mirror in the same tab shows.
+	Device string
 }
 
 // Place is something to go to. A space has only a session.
@@ -69,11 +71,17 @@ func (m Model) agents() []Agent {
 	for _, session := range m.Order {
 		view := m.Views[session.ID]
 		for _, window := range view.Windows {
+			device := ""
+			for _, pane := range window.panes() {
+				if title := m.Programs[pane.ID].Title; pane.Label == mirror && title != mirror {
+					device = title
+				}
+			}
 			for _, pane := range window.panes() {
 				if program := m.Programs[pane.ID]; program.isAgent() {
 					agents = append(agents, Agent{
 						Place{session.ID, window.ID, pane.ID},
-						plain(view.Label), tabName(window, program), program.Name, m.state(pane.ID, window.ID, program),
+						plain(view.Label), tabName(window, program), program.Name, m.state(pane.ID, window.ID, program), device,
 					})
 				}
 			}
@@ -193,9 +201,14 @@ func (m Model) lines(columns, rows, scroll int) []Line {
 		if space := width - 2 - runewidth.StringWidth(name); space > 4 {
 			rest = row(space, dim, " · "+agent.Tab, "", "")
 		}
+		program := row(width-2, dim, agent.Name, "", "")
+		if room := width - 5 - runewidth.StringWidth(agent.Name); agent.Device != "" && room > 4 {
+			tag := " " + runewidth.Truncate(agent.Device, room, "…") + " "
+			program = dim + agent.Name + reset + " " + button + tag + reset
+		}
 		lines = append(lines,
 			Line{Text: " " + marks[agent.State] + reset + " " + bold + name + reset + rest, On: on, Hits: hits},
-			Line{Text: "   " + row(width-2, dim, agent.Name, "", ""), On: on, Hits: hits})
+			Line{Text: "   " + program, On: on, Hits: hits})
 	}
 	for len(lines) < rows-len(bottom) {
 		lines = append(lines, blank)

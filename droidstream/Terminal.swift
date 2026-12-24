@@ -32,6 +32,9 @@ final class Terminal {
     write(modes + "\u{1B}[?25l\u{1B}]0;droidstream\u{7}\u{1B}[?1016$p")
   }
 
+  /// Names the pane. The sidebar shows this name next to the agents in the same tab.
+  func setTitle(_ title: String) { write("\u{1B}]0;\(title.filter { !$0.unicodeScalars.contains { $0.value < 32 } })\u{7}") }
+
   func giveBack() {
     let modes = [1016, 1006, 1002, 1049].map { "\u{1B}[?\($0)l" }.joined()
     write(Painter.removeAll + "\u{1B}[?25h" + modes)

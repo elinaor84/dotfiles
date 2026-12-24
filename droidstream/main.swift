@@ -100,6 +100,7 @@ final class App {
     wanted = device.serial
     picture = nil
     painter.caption = device.caption
+    terminal.setTitle(device.caption)
     Mirrors.note(device.serial)
     say("Connecting to \(device.caption)…")
     let new = Connection(device)

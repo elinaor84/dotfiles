@@ -4,7 +4,7 @@ set -eu
 PATH="$PATH:${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools:/opt/homebrew/bin:/usr/local/bin"
 code="$(dirname "$(readlink -f "$0")")"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/droidstream"
-program="$cache/mirror"
+program="$cache/droidstream"
 
 for tool in adb scrcpy swiftc; do
   if ! command -v "$tool" >/dev/null; then

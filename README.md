@@ -26,7 +26,7 @@ Paddock is installed on its own: see [its README](paddock).
 
 ## Sidebar (⌘B)
 
-Click a space or an agent to go there. At the bottom, `android` opens droidstream, `new` adds a space, `grouped` sorts the agents by status and `«` hides the sidebar. Drag its edge to change the width in every tab.
+Click a space or an agent to go there. At the bottom, `android` opens droidstream, `new` adds a space, `grouped` sorts the agents by status and `«` hides the sidebar. Drag its edge to change the width in every tab. An agent with droidstream open in its tab has the name of that device next to it.
 
 Rex deletes a space when its last tab closes. To keep one, go to it and click `pin` next to its name: it then starts again with a new tab, in the folder you pinned it from. Click `pinned` to let it go again.
 

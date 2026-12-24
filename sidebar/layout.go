@@ -10,6 +10,9 @@ import (
 // label marks a pane as a sidebar, here and for other clients that want to leave it out.
 const label = "sidebar"
 
+// mirror marks a pane that shows an Android device. Its title is the name of the device.
+const mirror = "droidstream"
+
 func (w Window) sidebar() *Block {
 	for _, layer := range w.Layers {
 		for i, block := range layer.Blocks {
