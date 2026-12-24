@@ -1,7 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// Where a picture goes: a block of whole cells in the middle of the terminal, and the picture's place inside it.
+/// Where a picture goes: a block of whole cells in the middle of the terminal, with a row above it for the caption,
+/// and the picture's place inside it.
 struct Placement: Equatable {
   /// The block, in cells from 0.
   let left: Int, top: Int, columns: Int, rows: Int
@@ -15,16 +16,17 @@ struct Placement: Equatable {
 
   init(_ size: CGSize, in terminal: Terminal.Size) {
     let cell = terminal.cell
-    let zoom = min(Double(terminal.columns) * cell.width / size.width, Double(terminal.rows) * cell.height / size.height)
+    let room = max(1, terminal.rows - 1)
+    let zoom = min(Double(terminal.columns) * cell.width / size.width, Double(room) * cell.height / size.height)
     // A Retina screen shows twice the detail, if the picture has it.
     let density = zoom < 0.8 ? 2.0 : 1.0
     cellWidth = max(1, Int((cell.width * density).rounded()))
     cellHeight = max(1, Int((cell.height * density).rounded()))
     let across = size.width * zoom / cell.width, down = size.height * zoom / cell.height
     columns = min(terminal.columns, Int(across.rounded(.up)))
-    rows = min(terminal.rows, Int(down.rounded(.up)))
+    rows = min(room, Int(down.rounded(.up)))
     left = (terminal.columns - columns) / 2
-    top = (terminal.rows - rows) / 2
+    top = terminal.rows - room + (room - rows) / 2
     let drawn = CGSize(width: Int(across * Double(cellWidth)), height: Int(down * Double(cellHeight)))
     picture = CGRect(
       x: (columns * cellWidth - Int(drawn.width)) / 2, y: (rows * cellHeight - Int(drawn.height)) / 2,
@@ -45,6 +47,8 @@ final class Painter {
   static let removeAll = "\u{1B}_Ga=d,d=A,q=2\u{1B}\\"
 
   private let terminal: Terminal
+  /// The line above the picture.
+  var caption = ""
   private(set) var placement: Placement?
   private var canvas: CGContext?
   private var shown: CGContext?
@@ -94,6 +98,10 @@ final class Painter {
     isIncomplete = false
 
     var output = isFresh ? Self.removeAll + "\u{1B}[2J" : ""
+    if isFresh, new.top > 0 {
+      let text = caption.prefix(size.columns)
+      output += Terminal.move((size.columns - text.count) / 2, new.top - 1) + "\u{1B}[1m\(text)\u{1B}[m"
+    }
     var sent: [String] = []
     var commands: [String] = []
     var replaced: [Int] = []

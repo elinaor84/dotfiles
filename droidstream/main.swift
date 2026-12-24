@@ -98,7 +98,8 @@ final class App {
     connection?.stop()
     wanted = device.serial
     picture = nil
-    say("Connecting to \(device.name)…")
+    painter.caption = device.caption
+    say("Connecting to \(device.caption)…")
     let new = Connection(device)
     new.onPicture = { [self] in showNewest() }
     new.onEnd = { [self] problem in

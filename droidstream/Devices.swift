@@ -5,6 +5,9 @@ struct Device {
   let name: String
   let system: String
 
+  /// The name, and for an emulator the port that tells it from others: Pixel_9:5554.
+  var caption: String { serial.hasPrefix("emulator-") ? "\(name):\(serial.dropFirst(9))" : name }
+
   /// The devices adb can use now. Asking a device for its name is slow, so pass the ones you know already.
   static func connected(known: [Device] = []) -> [Device] {
     (ADB()("devices") ?? "").split(separator: "\n").compactMap { line in
