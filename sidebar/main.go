@@ -112,6 +112,8 @@ type Pane struct {
 	onScreen screenPoint
 	// clicked is when the last click was handled.
 	clicked time.Time
+	// to is the pane that has focus after that click.
+	to string
 	// total is how many columns the whole window had when this pane last got its width.
 	total   float64
 	notices chan string
@@ -197,7 +199,7 @@ func (p *Pane) run(inputs <-chan Input, resized <-chan os.Signal) error {
 			}
 			// Rex may give the sidebar focus once more after a click.
 			if p.hasFocus() && !had && time.Since(p.clicked) < time.Second {
-				p.focus(p.from)
+				p.leave()
 			}
 		case <-resized:
 			p.columns, p.rows, _ = term.GetSize(int(os.Stdout.Fd()))
@@ -205,7 +207,9 @@ func (p *Pane) run(inputs <-chan Input, resized <-chan os.Signal) error {
 		case <-settled.C:
 			p.fitWidth()
 		case <-focused.C:
-			if p.hasFocus() {
+			if p.hasFocus() && time.Since(p.clicked) < time.Second {
+				p.leave()
+			} else if p.hasFocus() {
 				p.focus(nextPane(p.window().panes(), p.from))
 			}
 		case p.Notice = <-p.notices:
@@ -227,11 +231,15 @@ const echo = 250 * time.Millisecond
 // gotFocus works out why this pane has focus. Rex keeps the click that gives a pane focus to itself, so this is the
 // only sign of one. After a shortcut, focus goes on to the next pane in a moment.
 func (p *Pane) gotFocus() {
-	if time.Since(p.shared.lastSwitch()) < echo {
-		p.focus(p.from)
+	if min(time.Since(p.clicked), time.Since(p.shared.lastSwitch())) < echo {
+		if time.Since(p.clicked) < time.Second {
+			p.focus(p.to)
+		} else {
+			p.focus(p.from)
+		}
 	} else if !isShortcutHeld() && mousePosition().isNear(p.onScreen) {
 		p.handle(Input{X: p.pointer.X, Y: p.pointer.Y, Pressed: true})
-		p.focus(p.from)
+		p.focus(p.to)
 	}
 }
 
@@ -397,9 +405,10 @@ func (p *Pane) handle(input Input) {
 	case input.Moved:
 		p.pointer = input
 	case input.Pressed && time.Since(p.clicked) > echo:
-		p.clicked = time.Now()
+		p.clicked, p.to = time.Now(), p.from
 		hit := at(p.lines, input.X, input.Y)
-		if hit.Click != Go || hit.Place.Session != p.session {
+		// This tab keeps its focus, and Rex shows the icon of the pane that has it.
+		if hit.Click != Go || hit.Place.Window != p.Window {
 			p.focus(p.from)
 		}
 		switch hit.Click {
@@ -443,12 +452,23 @@ func (p *Pane) focus(block string) {
 	}
 }
 
+// leave takes focus from the sidebar to where the last click went, by way of the pane that had it in this tab.
+func (p *Pane) leave() {
+	p.focus(p.from)
+	if p.to != p.from {
+		p.focus(p.to)
+	}
+}
+
 func (p *Pane) goTo(place Place) {
 	view := p.Views[place.Session]
 	if place.Session != p.session || place.Block != "" {
 		p.shared.noteSwitch()
 	}
 	if place.Block != "" {
+		if place.Session == p.session {
+			p.to = place.Block
+		}
 		if err := p.rex.call("session.focus_block", args{"session_id": place.Session, "block_id": place.Block}, nil); err != nil {
 			p.tell(err.Error())
 			return
@@ -461,13 +481,14 @@ func (p *Pane) goTo(place Place) {
 			p.look(window)
 		}
 	}
-	if place.Session == p.session {
-		if place.Block == "" {
-			p.focus(p.from)
-		}
-		return
+	if place.Session != p.session {
+		p.ask("session.select", args{"session_id": place.Session})
+	} else if place.Block == "" {
+		p.focus(p.from)
+	} else if place.Window != p.Window && p.app() != "" {
+		// Rex may still be giving focus to this pane because of the click, and would come back here for that.
+		p.ask("session.select", args{"session_id": place.Session, "window_id": place.Window})
 	}
-	p.ask("session.select", args{"session_id": place.Session})
 }
 
 // app is the Rex window that shows this sidebar.
