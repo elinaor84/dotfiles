@@ -5,13 +5,17 @@ let usage = """
          droidstream --list
 
   Shows the screen of an Android phone or emulator in a terminal that knows kitty's graphics.
-  Click to tap, drag to swipe, and scroll with the wheel.
+  Click to tap, drag to swipe, scroll with the wheel, and type. Esc is Back.
+  The words under the picture have keys too, with Control:
 
-    h  Home      b  Back      r  Recent apps
-    s  another device         q  quit
+    ^B back      ^H home      ^R recent apps
+    ^T turn      ^D quieter   ^U louder        ^P power
+    ^S devices   ^Q quit
+    ^E settings  ^X off       for an emulator
 
-  --fps   says on quitting how many pictures a second there were
-  --list  prints the connected devices: serial, tab, name, tab, and "open" if a mirror shows it
+  --fps   says on quitting how smooth it was
+  --list  prints the devices: serial, tab, name, tab, and "open" if a mirror shows it, or "off"
+          for an emulator that is off, whose serial starts it
   """
 
 /// Everything here runs on the main queue. Only a Connection has a thread of its own.
@@ -29,7 +33,11 @@ final class App {
   private var message: String? = "Looking for a device…"
   private var list: DeviceList?
   private var finger: CGPoint?
-  private let started = Date()
+  /// The emulator that this mirror started, until it is there. After the date it won't come any more.
+  private var starting: (name: String, until: Date)?
+  private var turnedPhone: TurnedPhone?
+  /// Off was asked for once. The second time does it.
+  private var isTurningOff = false
   private var sources: [DispatchSourceProtocol] = []
 
   init(wanted: String?) { self.wanted = wanted }
@@ -60,10 +68,11 @@ final class App {
     }
     painter.finish()
     terminal.giveBack()
+    putPhoneBack()
     connection?.stop()
     connection?.waitForEnd()
     if showingRate {
-      print(String(format: "%d pictures, %.1f a second", painter.count, Double(painter.count) / Date().timeIntervalSince(started)))
+      print(painter.times.summary)
     }
     fflush(stdout)
     tcdrain(STDOUT_FILENO)
@@ -75,7 +84,7 @@ final class App {
   private func refreshDevices(then use: @escaping () -> Void) {
     let known = devices
     DispatchQueue.global().async {
-      let found = Device.connected(known: known)
+      let found = Device.all(known: known)
       DispatchQueue.main.async {
         self.devices = found
         use()
@@ -86,29 +95,67 @@ final class App {
   private func findDevice() {
     refreshDevices { [self] in
       guard connection == nil else { return }
-      if let device = devices.first(where: { wanted == nil || $0.serial == wanted || $0.name == wanted }) {
-        return connect(to: device)
-      }
-      say(wanted == nil ? "No device is connected. q quits." : "\(wanted!) isn't connected. s picks another, q quits.")
+      if let starting { return awaitStart(of: starting.name, until: starting.until) }
+      let device = devices.first { wanted == nil ? !$0.isOff : $0.serial == wanted || $0.name == wanted }
+      if let device { return connect(to: device) }
+      say(wanted == nil ? "No device is connected. ^S lists them, ^Q quits." : "\(wanted!) isn't connected. ^S picks another, ^Q quits.")
       DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.findDevice() }
+    }
+  }
+
+  /// adb knows an emulator long before Android is up in it.
+  private func awaitStart(of name: String, until: Date) {
+    func isUp(_ device: Device) -> Bool { ADB(serial: device.serial)("shell", "getprop", "sys.boot_completed") == "1" }
+    let device = devices.first { $0.name == name && !$0.isOff }
+    DispatchQueue.global().async {
+      let isUp = device.map(isUp) ?? false
+      DispatchQueue.main.asyncAfter(deadline: .now() + (isUp ? 0 : 0.5)) { [self] in
+        // Someone may have picked another device in the meantime.
+        guard starting?.name == name, connection == nil else { return }
+        if isUp, let device {
+          starting = nil
+          connect(to: device)
+        } else if Date() > until {
+          starting = nil
+          wanted = nil
+          say("\(name) didn't start. ~/.cache/droidstream/emulator-\(name).log may say why.")
+        } else {
+          findDevice()
+        }
+      }
     }
   }
 
   private func connect(to device: Device) {
     lift()
+    putPhoneBack()
     connection?.stop()
+    connection = nil
+    starting = nil
+    isTurningOff = false
     wanted = device.serial
     picture = nil
     painter.caption = device.caption
     terminal.setTitle(device.caption)
     Mirrors.note(device.serial)
+    if device.isOff {
+      say("Starting \(device.name)…")
+      if AVD.start(device.name) {
+        starting = (device.name, Date(timeIntervalSinceNow: 180))
+        findDevice()
+      } else {
+        say("The Android emulator can't be started.")
+      }
+      return
+    }
+    painter.words = words(for: device)
     say("Connecting to \(device.caption)…")
     let new = Connection(device)
     new.onPicture = { [self] in showNewest() }
     new.onEnd = { [self] problem in
       connection = nil
       finger = nil
-      if let problem { say("\(device.name): \(problem). s picks another, q quits.") }
+      if let problem { say("\(device.name): \(problem). ^S picks another, ^Q quits.") }
       DispatchQueue.main.asyncAfter(deadline: .now() + (problem == nil ? 0.5 : 2)) { self.findDevice() }
     }
     connection = new
@@ -146,7 +193,7 @@ final class App {
     // The terminal says when it has read this one. If it doesn't, send another.
     let drawn = painter.count
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
-      guard painter.isBusy, painter.count == drawn else { return }
+      guard painter.isWaiting, painter.count == drawn else { return }
       painter.giveUp()
       redraw()
     }
@@ -154,10 +201,10 @@ final class App {
   }
 
   private func pictureWasRead() {
-    painter.finish()
+    painter.wasRead()
     // The terminal may have changed its size in the meantime.
     if message == nil, list == nil, let picture, let size = terminal.size,
-      Placement(CGSize(width: picture.image.width, height: picture.image.height), in: size) != painter.placement {
+      painter.placement(of: picture.image, in: size) != painter.placement {
       draw(picture)
     }
     showNewest()
@@ -169,7 +216,20 @@ final class App {
     var buffer = [UInt8](repeating: 0, count: 4096)
     let count = read(STDIN_FILENO, &buffer, buffer.count)
     guard count > 0 else { quit() }
-    for byte in buffer[..<count] { reader.read(byte).map(handle) }
+    // What comes at once is sent at once, as a message for every letter would be slow.
+    var text = ""
+    func type() {
+      if !text.isEmpty { handle(.text(text)) }
+      text = ""
+    }
+    for byte in buffer[..<count] {
+      guard let input = reader.read(byte) else { continue }
+      if case .text(let more) = input, list == nil { text += more } else {
+        type()
+        handle(input)
+      }
+    }
+    type()
     guard reader.isUndecided else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in reader.decide().map(handle) }
   }
@@ -178,20 +238,84 @@ final class App {
     switch input {
     case .pictureRead: pictureWasRead()
     case .mouseIsInPixels(let isTrue): isMouseInPixels = isTrue
-    case .key("q"), .key("\u{3}"): quit(showingRate: showsRate)
     case .mouse(let kind, let x, let y):
       if let cell = cell(x, y) { list == nil ? touch(kind, at: cell) : clickList(kind, at: cell) }
-    case .key("h"): press(.home)
-    case .key("b"): press(.back)
-    case .key("r"): press(.recents)
-    case .key("s") where list == nil: openList()
-    case .down, .key("j"), .key("s"): mark(next: 1)
-    case .up, .key("k"): mark(next: -1)
-    case .enter: choose(list?.choice)
-    case .escape: closeList()
-    case .key(let key):
-      if let number = key.wholeNumberValue, let list, list.devices.indices.contains(number - 1) { choose(list.devices[number - 1]) }
+    case .control("c"): quit(showingRate: showsRate)
+    case .control(let key):
+      if let command = Command(rawValue: key) { run(command) }
+    case .down where list != nil: mark(next: 1)
+    case .up where list != nil: mark(next: -1)
+    case .enter where list != nil: choose(list?.choice)
+    case .escape where list != nil: closeList()
+    case .text(let key) where list != nil:
+      if let number = Int(key), let list, list.devices.indices.contains(number - 1) { choose(list.devices[number - 1]) }
+    case .text(let text): connection?.send(Message.type(text, pasted: false))
+    case .pasted(let text): if list == nil { connection?.send(Message.type(text, pasted: true)) }
+    case .up: press(.up)
+    case .down: press(.down)
+    case .left: press(.left)
+    case .right: press(.right)
+    case .enter: press(.enter)
+    case .tab: press(.tab)
+    case .backspace: press(.backspace)
+    case .delete: press(.delete)
+    case .escape: press(.back)
     }
+  }
+
+  // MARK: Commands
+
+  private func words(for device: Device) -> [(Command, String)] {
+    Command.allCases.compactMap { command in
+      switch command {
+      case .settings where !device.isEmulator, .off where !device.isEmulator, .quit: nil
+      case .off where isTurningOff: (command, "really off?")
+      default: (command, command.word)
+      }
+    }
+  }
+
+  private func run(_ command: Command) {
+    switch command {
+    case .quit: quit(showingRate: showsRate)
+    case .devices: return list == nil ? openList() : closeList()
+    default: break
+    }
+    guard list == nil, let connection else { return }
+    let device = connection.device
+    if let button = command.button { return press(button) }
+    switch command {
+    case .turn where device.isEmulator:
+      DispatchQueue.global().async { _ = ADB(serial: device.serial)("emu", "rotate") }
+    case .turn:
+      if turnedPhone == nil { turnedPhone = TurnedPhone(device.serial) } else { putPhoneBack() }
+    case .settings where device.isEmulator:
+      DispatchQueue.global().async { _ = EmulatorScreen.showSettings(of: device.serial) }
+    case .off where device.isEmulator: turnOff(device)
+    default: break
+    }
+  }
+
+  private func putPhoneBack() {
+    turnedPhone?.putBack()
+    turnedPhone = nil
+  }
+
+  private func turnOff(_ device: Device) {
+    if isTurningOff {
+      say("Turning \(device.name) off…")
+      _ = ADB(serial: device.serial)("emu", "kill")
+      quit()
+    }
+    askTurningOff(true, device)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.askTurningOff(false, device) }
+  }
+
+  private func askTurningOff(_ isAsking: Bool, _ device: Device) {
+    guard isTurningOff != isAsking, connection?.device.serial == device.serial else { return }
+    isTurningOff = isAsking
+    painter.words = words(for: device)
+    if list == nil, message == nil, !painter.redrawBar() { redraw() }
   }
 
   /// Where the mouse is, in cells with a fraction.
@@ -202,6 +326,7 @@ final class App {
 
   private func touch(_ kind: Input.Mouse, at cell: CGPoint) {
     guard message == nil, let picture, let placement = painter.placement else { return }
+    if kind == .press, let command = painter.command(at: cell) { return run(command) }
     let point = placement.inPicture(cell)
     // Half a cell is little enough to mean the edge, where many swipes begin.
     let margin = CGSize(width: 1 / Double(placement.columns), height: 0.5 / Double(placement.rows))
@@ -278,7 +403,9 @@ let showsRate = arguments.contains("--fps")
 arguments.removeAll { $0 == "--fps" }
 if arguments == ["--list"] {
   let open = Mirrors.serials()
-  for device in Device.connected() { print("\(device.serial)\t\(device.name)\t\(open.contains(device.serial) ? "open" : "")") }
+  for device in Device.all() {
+    print("\(device.serial)\t\(device.name)\t\(open.contains(device.serial) ? "open" : device.isOff ? "off" : "")")
+  }
   exit(0)
 }
 guard arguments.count < 2, arguments.first?.hasPrefix("-") != true, isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else {

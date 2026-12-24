@@ -44,22 +44,41 @@ final class EmulatorScreen {
     }
     self.memory = memory
 
+    // ImageFormat { format: RGBA8888, transport: { channel: MMAP, handle: file } }
+    let handle = Array("file://\(file)".utf8)
+    let transport = [0x08, 1, 0x12] + varint(handle.count) + handle
+    let format = [0x08, 1, 0x32] + varint(transport.count) + transport
+    guard Self.ask("EmulatorController/streamScreenshot", format, on: socket, port: port, token: token) else { return nil }
+  }
+
+  /// Opens the window with the emulator's own settings: location, battery and so on.
+  static func showSettings(of serial: String) -> Bool {
+    guard let endpoint = endpoint(of: serial), let socket = Socket(port: endpoint.port),
+      ask("UiController/showExtendedControls", [], on: socket, port: endpoint.port, token: endpoint.token)
+    else { return false }
+    // Hanging up before the answer, which starts with its headers, would take the question back.
+    while let header = socket.read(9) {
+      if header[3] == 1 { return true }
+      let length = Int(header[0]) << 16 | Int(header[1]) << 8 | Int(header[2])
+      if length > 0, socket.read(length) == nil { break }
+    }
+    return false
+  }
+
+  /// Calls a method of the emulator with one message, as gRPC over HTTP/2.
+  private static func ask(_ method: String, _ message: [UInt8], on socket: Socket, port: UInt16, token: String) -> Bool {
     let windowLimit = UInt32(Int32.max)
     var request = Array("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".utf8)
     request += frame(type: 4, stream: 0, bytes(UInt16(4)) + bytes(windowLimit))
     request += frame(type: 8, stream: 0, bytes(windowLimit - 65535))
     let headers = [
       (":method", "POST"), (":scheme", "http"), (":authority", "localhost:\(port)"),
-      (":path", "/android.emulation.control.EmulatorController/streamScreenshot"),
+      (":path", "/android.emulation.control.\(method)"),
       ("content-type", "application/grpc"), ("te", "trailers"), ("authorization", "Bearer \(token)"),
     ]
     request += frame(type: 1, flags: 4, stream: 1, headers.flatMap { [0] + text($0.0) + text($0.1) })
-    // ImageFormat { format: RGBA8888, transport: { channel: MMAP, handle: file } }
-    let handle = Array("file://\(file)".utf8)
-    let transport = [0x08, 1, 0x12] + varint(handle.count) + handle
-    let format = [0x08, 1, 0x32] + varint(transport.count) + transport
-    request += frame(type: 0, flags: 1, stream: 1, [0] + bytes(UInt32(format.count)) + format)
-    guard socket.write(request) else { return nil }
+    request += frame(type: 0, flags: 1, stream: 1, [0] + bytes(UInt32(message.count)) + message)
+    return socket.write(request)
   }
 
   deinit {

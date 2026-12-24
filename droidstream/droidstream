@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compiles the mirror when its code is newer than the program, and starts it.
 set -eu
-PATH="$PATH:${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools:/opt/homebrew/bin:/usr/local/bin"
+PATH="$PATH:${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools:${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator:/opt/homebrew/bin:/usr/local/bin"
 code="$(dirname "$(readlink -f "$0")")"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/droidstream"
 program="$cache/droidstream"
@@ -23,6 +23,6 @@ fi
 # scrcpy's server talks only to a client that names the server's own version.
 SCRCPY_VERSION="$(scrcpy --version | sed -n '1s/^scrcpy \([^ ]*\).*/\1/p')"
 : "${SCRCPY_SERVER_PATH:=$(dirname "$(command -v scrcpy)")/../share/scrcpy/scrcpy-server}"
-DROIDSTREAM_MIRRORS="$cache/mirrors"
-export PATH SCRCPY_VERSION SCRCPY_SERVER_PATH DROIDSTREAM_MIRRORS
+DROIDSTREAM_CACHE="$cache"
+export PATH SCRCPY_VERSION SCRCPY_SERVER_PATH DROIDSTREAM_CACHE
 exec "$program" "$@"

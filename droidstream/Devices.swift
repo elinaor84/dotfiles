@@ -6,7 +6,20 @@ struct Device {
   let system: String
 
   /// The name, and for an emulator the port that tells it from others: Pixel_9:5554.
-  var caption: String { serial.hasPrefix("emulator-") ? "\(name):\(serial.dropFirst(9))" : name }
+  var caption: String { isEmulator ? "\(name):\(serial.dropFirst(9))" : name }
+
+  var isEmulator: Bool { serial.hasPrefix("emulator-") }
+  /// An emulator that has to be started first.
+  var isOff: Bool { serial.hasPrefix(Self.off) }
+  private static let off = "avd:"
+
+  /// The devices adb can use now, and the emulators that are off.
+  static func all(known: [Device] = []) -> [Device] {
+    let connected = connected(known: known)
+    return connected + AVD.names().filter { name in !connected.contains { $0.name == name } }.map {
+      Device(serial: off + $0, name: $0, system: "off")
+    }
+  }
 
   /// The devices adb can use now. Asking a device for its name is slow, so pass the ones you know already.
   static func connected(known: [Device] = []) -> [Device] {
@@ -14,8 +27,15 @@ struct Device {
       let columns = line.split(separator: "\t")
       guard columns.count == 2, columns[1] == "device" else { return nil }
       let serial = String(columns[0])
-      return known.first { $0.serial == serial } ?? Device(asking: serial)
+      // One that still starts can't tell everything yet.
+      return known.first { $0.serial == serial && !$0.system.isEmpty } ?? Device(asking: serial)
     }
+  }
+
+  private init(serial: String, name: String, system: String) {
+    self.serial = serial
+    self.name = name
+    self.system = system
   }
 
   private init(asking serial: String) {

@@ -1,5 +1,6 @@
 -- Puts the screen of an Android device next to the pane you are in, or takes it away again.
 -- With several devices to choose from it asks which one. Those that another tab shows only count if there is no other.
+-- An emulator that is off is started, without a window of its own.
 
 local M = {}
 
@@ -32,7 +33,8 @@ local function devices()
   check(listing.ok, listing.stderr)
   local free, open = {}, {}
   for serial, title, state in listing.stdout:gmatch("([^\t\n]+)\t([^\t\n]*)\t([^\n]*)") do
-    table.insert(state == "open" and open or free, { id = serial, title = title, subtitle = serial })
+    local item = { id = serial, title = title, subtitle = state == "off" and "Off. Starts it." or serial, detail = state }
+    table.insert(state == "open" and open or free, item)
   end
   return #free > 0 and free or open
 end
@@ -53,9 +55,10 @@ local function toggle(ctx)
 
   local found = devices()
   local serial = found[1] and found[1].id
-  if #found > 1 then serial = rex.ui.pick{ title = "Which Android device?", items = found } end
+  local must_ask = #found > 1 or found[1] and found[1].detail == "off"
+  if must_ask then serial = rex.ui.pick{ title = "Which Android device?", items = found } end
   -- Without a device the mirror opens too, and waits for one.
-  if #found > 1 and not serial then return end
+  if must_ask and not serial then return end
 
   check(rex.session.new_split{
     anchor_id = ctx.block_id,

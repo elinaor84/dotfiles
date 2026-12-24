@@ -155,7 +155,26 @@ final class Connection: @unchecked Sendable {
 /// What scrcpy's server understands, as bytes.
 enum Message {
   enum Action: UInt8 { case down, up, move }
-  enum Button: UInt32 { case home = 3, back = 4, recents = 187 }
+  /// Android's own numbers for its keys.
+  enum Button: UInt32 {
+    case home = 3, back = 4, recents = 187, volumeUp = 24, volumeDown = 25, power = 26
+    case up = 19, down = 20, left = 21, right = 22, tab = 61, enter = 66, backspace = 67, delete = 112
+  }
+
+  /// Types text. Only plain letters can be typed as keys, and any other text goes through the device's clipboard.
+  static func type(_ text: String, pasted: Bool) -> [UInt8] {
+    let isPlain = text.utf8.allSatisfy { (0x20..<0x7F).contains($0) }
+    if pasted || !isPlain {
+      let utf8 = Array(text.utf8.prefix(200_000))
+      return [9] + bytes(UInt64(0)) + [1] + bytes(UInt32(utf8.count)) + utf8
+    }
+    // It takes 300 at a time.
+    let utf8 = Array(text.utf8)
+    return stride(from: 0, to: utf8.count, by: 300).flatMap { start -> [UInt8] in
+      let part = utf8[start..<min(start + 300, utf8.count)]
+      return [1] + bytes(UInt32(part.count)) + part
+    }
+  }
 
   static func touch(_ action: Action, at point: CGPoint, on picture: Picture) -> [UInt8] {
     let finger = Int64(-2)

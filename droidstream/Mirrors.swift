@@ -2,7 +2,7 @@ import Foundation
 
 /// Which devices are on show now, in any tab: a file for every mirror, named after its process, that holds the serial.
 enum Mirrors {
-  private static let folder = ProcessInfo.processInfo.environment["DROIDSTREAM_MIRRORS"].map { URL(fileURLWithPath: $0) }
+  private static let folder = ProcessInfo.processInfo.environment["DROIDSTREAM_CACHE"].map { URL(fileURLWithPath: $0 + "/mirrors") }
   private static var own: URL? { folder?.appendingPathComponent("\(getpid())") }
 
   static func note(_ serial: String) {
