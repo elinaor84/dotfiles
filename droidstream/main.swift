@@ -36,6 +36,9 @@ final class App {
   /// The emulator that this mirror started, until it is there. After the date it won't come any more.
   private var starting: (name: String, process: pid_t, until: Date)?
   private var turnedPhone: TurnedPhone?
+  private let pane = RexPane()
+  /// Since when the tab is closed. Undoing that brings the mirror back.
+  private var awaySince: Date?
   /// Off was asked for once. The second time does it.
   private var isTurningOff = false
   private var sources: [DispatchSourceProtocol] = []
@@ -57,6 +60,7 @@ final class App {
     for source in sources { source.resume() }
     redraw()
     findDevice()
+    pane?.watch { [self] isInTab in isInTab ? comeBack() : goAway() }
   }
 
   func quit(showingRate: Bool = false) -> Never {
@@ -96,7 +100,7 @@ final class App {
 
   private func findDevice() {
     refreshDevices { [self] in
-      guard connection == nil else { return }
+      guard connection == nil, awaySince == nil else { return }
       if let starting { return awaitStart(of: starting.name, until: starting.until) }
       let device = devices.first { wanted == nil ? !$0.isOff : $0.serial == wanted || $0.name == wanted }
       if let device { return connect(to: device) }
@@ -126,6 +130,30 @@ final class App {
         }
       }
     }
+  }
+
+  private func goAway() {
+    guard awaySince == nil else { return }
+    awaySince = Date()
+    list = nil
+    lift()
+    putPhoneBack()
+    // An emulator may get another serial the next time, but keeps its name.
+    let name = starting?.name ?? connection?.device.name
+    stopStarting()
+    connection?.stop()
+    connection = nil
+    Mirrors.forget()
+    if let wanted, AVD.leave(wanted) || wanted.hasPrefix("avd:") { self.wanted = name ?? wanted }
+    say("Closed")
+  }
+
+  private func comeBack() {
+    guard let since = awaySince else { return }
+    awaySince = nil
+    say("One moment…")
+    // An emulator that is still turning off can't be used or started.
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 10 + since.timeIntervalSinceNow)) { self.findDevice() }
   }
 
   /// Gives up on an emulator that nobody waits for any more.

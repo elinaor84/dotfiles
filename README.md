@@ -34,7 +34,7 @@ To switch spaces it needs Remote Control: Rex > Settings > General.
 
 ## droidstream (⌃⌘I)
 
-The list has your phones and running emulators, without the ones you already see in another tab, and the emulators that are off. Picking one of those starts it without a window, so that the pane is the only place it shows, and closing its last pane turns it off. An emulator that something else started stays on. Its name is above the picture, with the port if it is an emulator. The first start compiles droidstream, which takes a moment.
+The list has your phones and running emulators, without the ones you already see in another tab, and the emulators that are off. Picking one of those starts it without a window, so that the pane is the only place it shows, and closing its last pane or tab turns it off, within a few seconds. If you undo the closing, it starts again. An emulator that something else started stays on. Its name is above the picture, with the port if it is an emulator. The first start compiles droidstream, which takes a moment.
 
 Click to tap, drag to swipe, scroll with the wheel, and type. ⌘V pastes, and Esc is Back. For the rest, click the words under the picture, or press Control and a key:
 

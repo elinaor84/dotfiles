@@ -27,11 +27,13 @@ enum AVD {
   private static let marks = ["-qt-hide-window", "-grpc"]
 
   /// Turns an emulator off if start started it and no mirror shows it any more, as nobody would see that it is on.
-  static func leave(_ serial: String) {
+  /// Returns whether it did.
+  @discardableResult
+  static func leave(_ serial: String) -> Bool {
     let command = EmulatorScreen.details(of: serial)["cmdline"] ?? ""
-    guard marks.allSatisfy({ command.contains("\"\($0)\"") }), !Mirrors.serials().contains(serial) else { return }
+    guard marks.allSatisfy({ command.contains("\"\($0)\"") }), !Mirrors.serials().contains(serial) else { return false }
     // This mirror may be gone before adb is done.
-    _ = launchApart(["adb", "-s", serial, "emu", "kill"], log: "/dev/null")
+    return launchApart(["adb", "-s", serial, "emu", "kill"], log: "/dev/null") != nil
   }
 
   /// Runs a command that this mirror doesn't take along when it ends.
