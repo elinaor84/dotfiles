@@ -34,7 +34,7 @@ To switch spaces it needs Remote Control: Rex > Settings > General.
 
 ## droidstream (⌃⌘I)
 
-The list has your phones and running emulators, without the ones you already see in another tab, and the emulators that are off. Picking one of those starts it without a window, so that the pane is the only place it shows. Its name is above the picture, with the port if it is an emulator. The first start compiles droidstream, which takes a moment.
+The list has your phones and running emulators, without the ones you already see in another tab, and the emulators that are off. Picking one of those starts it without a window, so that the pane is the only place it shows, and closing its last pane turns it off. An emulator that something else started stays on. Its name is above the picture, with the port if it is an emulator. The first start compiles droidstream, which takes a moment.
 
 Click to tap, drag to swipe, scroll with the wheel, and type. ⌘V pastes, and Esc is Back. For the rest, click the words under the picture, or press Control and a key:
 
@@ -46,7 +46,7 @@ Click to tap, drag to swipe, scroll with the wheel, and type. ⌘V pastes, and E
 | `^S` | another device |
 | `^E` | the emulator's own settings, such as location and battery |
 | `^X` twice | turn the emulator off |
-| `^Q` | close the pane; an emulator stays on |
+| `^Q` | close the pane |
 
 It also runs on its own, as `~/.local/bin/droidstream`, in any terminal that knows kitty's graphics. Phones are shown through [scrcpy](https://github.com/Genymobile/scrcpy), emulators through their own screen stream, which is faster. An emulator that something else started with `-port` offers no such stream unless `-grpc` is there too.
 

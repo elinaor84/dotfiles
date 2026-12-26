@@ -34,7 +34,7 @@ final class App {
   private var list: DeviceList?
   private var finger: CGPoint?
   /// The emulator that this mirror started, until it is there. After the date it won't come any more.
-  private var starting: (name: String, until: Date)?
+  private var starting: (name: String, process: pid_t, until: Date)?
   private var turnedPhone: TurnedPhone?
   /// Off was asked for once. The second time does it.
   private var isTurningOff = false
@@ -69,7 +69,9 @@ final class App {
     painter.finish()
     terminal.giveBack()
     putPhoneBack()
+    stopStarting()
     connection?.stop()
+    if let wanted { AVD.leave(wanted) }
     connection?.waitForEnd()
     if showingRate {
       print(painter.times.summary)
@@ -116,7 +118,7 @@ final class App {
           starting = nil
           connect(to: device)
         } else if Date() > until {
-          starting = nil
+          stopStarting()
           wanted = nil
           say("\(name) didn't start. ~/.cache/droidstream/emulator-\(name).log may say why.")
         } else {
@@ -126,22 +128,30 @@ final class App {
     }
   }
 
+  /// Gives up on an emulator that nobody waits for any more.
+  private func stopStarting() {
+    if let starting { kill(starting.process, SIGTERM) }
+    starting = nil
+  }
+
   private func connect(to device: Device) {
     lift()
+    let before = wanted
     putPhoneBack()
+    stopStarting()
     connection?.stop()
     connection = nil
-    starting = nil
     isTurningOff = false
     wanted = device.serial
     picture = nil
     painter.caption = device.caption
     terminal.setTitle(device.caption)
     Mirrors.note(device.serial)
+    if let before, before != device.serial { AVD.leave(before) }
     if device.isOff {
       say("Starting \(device.name)…")
-      if AVD.start(device.name) {
-        starting = (device.name, Date(timeIntervalSinceNow: 180))
+      if let process = AVD.start(device.name) {
+        starting = (device.name, process, Date(timeIntervalSinceNow: 180))
         findDevice()
       } else {
         say("The Android emulator can't be started.")

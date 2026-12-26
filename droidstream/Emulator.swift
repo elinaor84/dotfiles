@@ -8,8 +8,8 @@ final class EmulatorScreen {
   private let memory: UnsafeMutableRawPointer
   private static let capacity = 64 << 20
 
-  /// The port and token the emulator publishes for local clients.
-  static func endpoint(of serial: String) -> (port: UInt16, token: String)? {
+  /// What the emulator with this serial publishes for local clients.
+  static func details(of serial: String) -> [Substring: Substring] {
     let folder = FileManager.default.homeDirectoryForCurrentUser
       .appendingPathComponent("Library/Caches/TemporaryItems/avd/running")
     let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -20,12 +20,16 @@ final class EmulatorScreen {
         guard let equals = line.firstIndex(of: "=") else { continue }
         values[line[..<equals]] = line[line.index(after: equals)...]
       }
-      if let adbPort = values["port.serial"], serial == "emulator-\(adbPort)", let port = values["grpc.port"].flatMap({ UInt16($0) }),
-        let token = values["grpc.token"] {
-        return (port, String(token))
-      }
+      if let adbPort = values["port.serial"], serial == "emulator-\(adbPort)" { return values }
     }
-    return nil
+    return [:]
+  }
+
+  /// Where it shows its screen, and the token to see it.
+  static func endpoint(of serial: String) -> (port: UInt16, token: String)? {
+    let details = details(of: serial)
+    guard let port = details["grpc.port"].flatMap({ UInt16($0) }), let token = details["grpc.token"] else { return nil }
+    return (port, String(token))
   }
 
   private let file: String

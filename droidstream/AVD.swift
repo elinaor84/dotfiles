@@ -1,6 +1,6 @@
 import Foundation
 
-/// An emulator that may be off. It starts without a window, as the mirror is one.
+/// An emulator that may be off. It starts without a window, as the mirror is one, and goes off with the last mirror.
 enum AVD {
   /// The names of all emulators on this Mac.
   static func names() -> [String] {
@@ -17,12 +17,25 @@ enum AVD {
     return printed.split(separator: "\n").map(String.init).filter { !$0.contains(" ") }
   }
 
-  /// Starts an emulator that outlives this mirror. Without a port of its own for the screen it may not offer it.
-  static func start(_ name: String) -> Bool {
+  /// Starts an emulator, and returns its process. Without a port of its own for the screen it may not offer it.
+  static func start(_ name: String) -> pid_t? {
     let log = (ProcessInfo.processInfo.environment["DROIDSTREAM_CACHE"] ?? NSTemporaryDirectory()) + "/emulator-\(name).log"
-    let arguments = [
-      "env", "-u", "XDG_RUNTIME_DIR", "emulator", "-avd", name, "-qt-hide-window", "-grpc", "\(freePort())", "-grpc-use-token",
-    ]
+    return launchApart(["-u", "XDG_RUNTIME_DIR", "emulator", "-avd", name] + marks + ["\(freePort())", "-grpc-use-token"], log: log)
+  }
+
+  /// How start hides it. Android Studio hides emulators too, but lets them pick the port.
+  private static let marks = ["-qt-hide-window", "-grpc"]
+
+  /// Turns an emulator off if start started it and no mirror shows it any more, as nobody would see that it is on.
+  static func leave(_ serial: String) {
+    let command = EmulatorScreen.details(of: serial)["cmdline"] ?? ""
+    guard marks.allSatisfy({ command.contains("\"\($0)\"") }), !Mirrors.serials().contains(serial) else { return }
+    // This mirror may be gone before adb is done.
+    _ = launchApart(["adb", "-s", serial, "emu", "kill"], log: "/dev/null")
+  }
+
+  /// Runs a command that this mirror doesn't take along when it ends.
+  private static func launchApart(_ arguments: [String], log: String) -> pid_t? {
     var actions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&actions)
     posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
@@ -39,10 +52,10 @@ enum AVD {
       posix_spawn_file_actions_destroy(&actions)
       posix_spawnattr_destroy(&attributes)
     }
-    var words = arguments.map { strdup($0) } + [nil]
+    var words = (["env"] + arguments).map { strdup($0) } + [nil]
     defer { words.forEach { free($0) } }
     var process: pid_t = 0
-    return posix_spawn(&process, "/usr/bin/env", &actions, &attributes, &words, environ) == 0
+    return posix_spawn(&process, "/usr/bin/env", &actions, &attributes, &words, environ) == 0 ? process : nil
   }
 
   private static func freePort() -> UInt16 {

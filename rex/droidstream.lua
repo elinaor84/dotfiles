@@ -1,6 +1,6 @@
 -- Puts the screen of an Android device next to the pane you are in, or takes it away again.
 -- With several devices to choose from it asks which one. Those that another tab shows only count if there is no other.
--- An emulator that is off is started, without a window of its own.
+-- An emulator that is off is started, without a window of its own, and goes off with its last mirror.
 
 local M = {}
 
